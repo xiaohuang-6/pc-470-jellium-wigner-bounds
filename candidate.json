@@ -6,6 +6,20 @@
   "open_problem_resolved": false,
   "units": "Hartree atomic units (1 Ha = 2 Ry)",
   "flint_dps": 80,
+  "novelty_classification": {
+    "newly_derived": [
+      "Disjoint muffin-tin BCC orbital crossover [21.801249, 21.801250] and all-r_s >= 21.801250 proof (rs=100 bracket width 1563.7 uHa/e; MT upper bound +244.6 uHa/e above Pescia et al. 2026 DMC crystal and +240.6 uHa/e above AZ22 SJ AFM)",
+      "Complete forensic audit of the preliminary solve.cpp 8-shard VMC/FN-DMC sweep (96 rows)"
+    ],
+    "classical_reproductions_or_certifications": [
+      "Theorem 1A (Onsager / Lieb-Narnhofer 1975)",
+      "Theorem 1B (Fuchs 1935 / Drummond et al. 2004 Madelung constants, certified to 18 digits in 80-dps arb)",
+      "Theorem 1C(1) (3D Dirac exchange HF 1st-order and Bloch transitions)",
+      "Theorem 2 (Coldwell-Horsfall & Maradudin 1960 / Carr 1961 BCC harmonic phonons, Kohn sum rule, Lindemann ratios)",
+      "Theorem 3 (Kato 1957 cusps and RPA plasmon tail applied to solve.cpp quintic Yukawa cutoff)",
+      "Theorem 4 (closed-shell Delta T_0, Chiesa 2006 plasmon correction, crystal Delta T_CM applied to shard geometries)"
+    ]
+  },
   "theorems": {
     "theorem_1a_onsager_lieb_narnhofer": {
       "bound": "e_0(r_s, zeta) >= -9 / (10 * r_s) Ha/e for all r_s > 0, zeta in [0, 1]",
@@ -15,7 +29,8 @@
     "theorem_1b_madelung_arb_18dp": {
       "BCC": ["-0.895929255681765290", "-0.895929255681765289"],
       "FCC": ["-0.895873615195108460", "-0.895873615195108459"],
-      "SC": ["-0.880059442111716320", "-0.880059442111716294"],
+      "SC": ["-0.880059442111716320", "-0.880059442111716319"],
+      "tail_bound_method": "shell (R_c - delta, R_c + delta] bounded by f(R_c) + outer |y| > R_c + delta with u = |y| - delta > R_c",
       "strict_order": "BCC < FCC < SC",
       "solve_cpp_ewald_check": -0.895929593468,
       "solve_cpp_ewald_error_ha_rs": -3.378e-7
@@ -24,11 +39,20 @@
       "rs_HF_1st_order": 5.45021869,
       "rs_HF_Bloch_2nd_order": 6.02921359,
       "rs_MT_beats_HF1_bracket": ["21.801249", "21.801250"],
+      "all_rs_ge_21_801250_certified": {
+        "region_1_deriv_neg": "[21.8, 22.0] (511 dual-arb balls)",
+        "region_2_mvt_neg": "[22.0, 200.0] (939 arb MVT balls)",
+        "region_3_closed_form": "[200.0, +inf) (lhs_ub <= -0.1037 < 0)"
+      },
       "rs100_bracket_mHa": {
         "LN_lower": ["-9.000001", "-8.999999"],
         "MT_upper": ["-7.436265", "-7.436264"],
         "HF1_upper": ["-5.597122", "-5.597121"],
-        "MT_above_Einstein_uHa": ["23.028", "23.029"]
+        "width_uHa": 1563.7,
+        "MT_above_Einstein_uHa": ["23.028", "23.029"],
+        "MT_above_Pescia2026_DMC_crystal_uHa": 244.6,
+        "MT_above_Pescia2026_DMC_fluid_uHa": 244.9,
+        "MT_above_AZ22_SJ_AFM_uHa": 240.6
       }
     },
     "theorem_2_bcc_phonons": {
@@ -118,6 +142,7 @@
     {"id": "chiesa2006", "doi": "10.1103/PhysRevLett.97.076404"},
     {"id": "drummond2008", "doi": "10.1103/PhysRevB.78.125106"},
     {"id": "umrigar1993", "doi": "10.1063/1.465195"},
-    {"id": "flyvbjerg1989", "doi": "10.1063/1.457480"}
+    {"id": "flyvbjerg1989", "doi": "10.1063/1.457480"},
+    {"id": "pescia2026", "arxiv": "2612.26837", "posted": "2026-12-16", "note": "preprint"}
   ]
 }

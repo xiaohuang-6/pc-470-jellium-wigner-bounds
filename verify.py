@@ -10,11 +10,13 @@ Checks:
      periodization leakage, and comparison vs published HM20/AZ22/DR04 data.
   3. Theorem 1A (Onsager / Lieb-Narnhofer universal lower bound, sympy).
   4. Theorem 1B (80-dps python-flint arb SC/BCC/FCC Madelung constants with
-     rigorous integral tail bounds, cross-checked at two Ewald splittings,
-     plus exact reproduction of solve.cpp's Ewald truncation error).
+     rigorous shell+outer integral tail bounds, cross-checked at two Ewald
+     splittings, plus exact reproduction of solve.cpp's Ewald truncation error).
   5. Theorem 1C (exact sympy 3D Dirac exchange + HF 1st-order & Bloch
      transitions; 80-dps arb shifted muffin-tin BCC upper bound, rigorous
-     crossover vs HF, and zero-MC energy bracket check vs QMC benchmarks).
+     all-r_s >= 21.801250 proof combining dual-arb monotonicity, MVT interval
+     subdivision, and a closed-form asymptotic upper bound, plus zero-MC energy
+     bracket check vs QMC/NQS benchmarks incl. arXiv:2612.26837).
   6. Theorem 2 (BCC Ewald dynamical matrix on nested Monkhorst-Pack meshes,
      exact Kohn sum rule, Jensen Einstein bound, harmonic ZPE f_1, Lindemann
      ratios, and harmonic Gaussian exponent vs solve.cpp grid floor and AZ22).
@@ -24,7 +26,7 @@ Checks:
   8. Theorem 4 (exact closed-shell verification and 80-dps arb Delta T_0,
      Chiesa plasmon correction, Wigner-crystal Delta T_CM, and adjusted
      shard diagnostics at r_s = 70, 100, 120).
-  9. 12 non-tautological fail-closed tamper tests invoking real verifier checks.
+  9. 14 non-tautological fail-closed tamper tests invoking real verifier checks.
  10. Privacy & hygiene scan across all working files (incl. decompressed .gz),
      skipping .git/ and trace/ so clean-clone replay succeeds.
 """
@@ -94,7 +96,7 @@ DRAFT_MARKERS = [
 ]
 
 # Published primary-source benchmarks (verified directly from arXiv TeX/Crossref)
-# HM20 (arXiv:1910.06554, PRL 124, 206404 (2020)), Tables I-III, N=66 TA, mRy -> mHa (/2)
+# HM20 (arXiv:1910.06554, PRL 124, 206404 (2020)), SM Tables 2-4, N=66 TA, mRy -> mHa (/2)
 HM20_SJ_MHA = {
     70: {"fu": -21.31364 / 2.0, "fp": -21.32189 / 2.0},
     100: {"fu": -15.35243 / 2.0, "fp": -15.36486 / 2.0},
@@ -115,6 +117,13 @@ AZ22_CRYS_SJ_INF_MHA = {
     90: {"afm": -8.4585, "fm": -8.4581},
     100: {"afm": -7.6769, "fm": -7.6774},
     125: {"afm": -6.24472, "fm": -6.24508},
+}
+# Pescia et al. (arXiv:2612.26837v1, posted 2026-12-16), Table 1, r_s=100 TDL (uHa/e)
+PESCIA26_RS100_UHA = {
+    "vmc_crystal": "-7680.1",
+    "vmc_fluid": "-7680.0",
+    "dmc_crystal": "-7680.9",
+    "dmc_fluid": "-7681.2",
 }
 
 
@@ -531,16 +540,29 @@ def certified_madelung_arb(lattice: str, eta_fac: float, nmax_r: int, nmax_g: in
                     s_recip += (-g2 * inv4e2).exp() / g2
     s_recip *= (4 * pi / omega)
 
-    # Integral upper bounds on omitted tails (positive terms strictly in [0, tail_ub]):
-    # Each lattice point carries a fundamental cell of volume Vcell and covering radius <= cov.
-    R0 = Rcut - r_cov
-    G0 = Gcut - g_cov
-    if not (R0 > 0 and G0 > 0):
-        raise ValueError("Cutoff smaller than cell covering radius")
-    fac_r = (1 + r_cov / R0) ** 2
-    tail_real = (4 * pi / omega) * fac_r * (-eta * eta * R0 * R0).exp() / (2 * eta * eta)
-    fac_g = (1 + g_cov / G0) ** 2
-    tail_recip = (4 * pi / omega) * (4 * pi / g_vol) * fac_g * (2 * eta * eta / G0) * (-G0 * G0 * inv4e2).exp()
+    # Integral upper bounds on omitted tails (strictly positive, enclosed in [0, tail_ub]):
+    # Each lattice point v carries a fundamental cell C(v) of volume Vcell and covering
+    # radius <= delta (exact centered-cube WS radius for SC; centered primitive parallelepiped
+    # half-sum for BCC/FCC). For |v| > R_c and y in C(v), |y| > R_c - delta. Split into:
+    #   (i)  inner shell R_c - delta < |y| <= R_c + delta: |v| > R_c => f(|v|) <= f(R_c),
+    #        shell volume = (8*pi/3) * delta * (3*R_c^2 + delta^2);
+    #   (ii) outer region |y| > R_c + delta: u = |y| - delta > R_c and |v| >= u => f(|v|) <= f(u).
+    # This avoids the R_c - 2*delta lower-limit loss from substituting u = |y| - delta on |y| > R_c - delta.
+    if not (Rcut > r_cov and Gcut > g_cov):
+        raise ValueError("Cutoff must strictly exceed cell covering radius")
+    v_shell_r = (arb(8) * pi / 3) * r_cov * (3 * Rcut * Rcut + r_cov * r_cov)
+    fac_r = (1 + r_cov / Rcut) ** 2
+    exp_r = (-eta * eta * Rcut * Rcut).exp()
+    tail_real = (v_shell_r / omega) * exp_r / Rcut + (
+        (4 * pi / omega) * fac_r * exp_r / (2 * eta * eta)
+    )
+    v_shell_g = (arb(8) * pi / 3) * g_cov * (3 * Gcut * Gcut + g_cov * g_cov)
+    fac_g = (1 + g_cov / Gcut) ** 2
+    exp_g = (-Gcut * Gcut * inv4e2).exp()
+    tail_recip = (4 * pi / omega) * (
+        (v_shell_g / g_vol) * exp_g / Gcut2
+        + (4 * pi / g_vol) * fac_g * (2 * eta * eta / Gcut) * exp_g
+    )
 
     tr_ub = tail_real.upper()
     tg_ub = tail_recip.upper()
@@ -701,6 +723,232 @@ def check_energy_bracket(rs: arb, e_qmc_ha: arb, alpha_bcc: arb, t0: arb, x0: ar
         raise ValueError(f"Energy bracket violated at r_s={rs}: ln={ln_lo}, qmc={e_qmc_ha}, up={upper}")
 
 
+class _ArbDual:
+    """First-order forward-mode dual numbers over outward-rounded arb balls."""
+
+    __slots__ = ("v", "d")
+
+    def __init__(self, v, d=0):
+        self.v = v if isinstance(v, arb) else arb(v)
+        self.d = d if isinstance(d, arb) else arb(d)
+
+    def __add__(self, o):
+        o = o if isinstance(o, _ArbDual) else _ArbDual(o)
+        return _ArbDual(self.v + o.v, self.d + o.d)
+
+    def __radd__(self, o):
+        return self.__add__(o)
+
+    def __sub__(self, o):
+        o = o if isinstance(o, _ArbDual) else _ArbDual(o)
+        return _ArbDual(self.v - o.v, self.d - o.d)
+
+    def __rsub__(self, o):
+        o = o if isinstance(o, _ArbDual) else _ArbDual(o)
+        return o.__sub__(self)
+
+    def __mul__(self, o):
+        o = o if isinstance(o, _ArbDual) else _ArbDual(o)
+        return _ArbDual(self.v * o.v, self.d * o.v + self.v * o.d)
+
+    def __rmul__(self, o):
+        return self.__mul__(o)
+
+    def __truediv__(self, o):
+        o = o if isinstance(o, _ArbDual) else _ArbDual(o)
+        return _ArbDual(self.v / o.v, (self.d * o.v - self.v * o.d) / (o.v * o.v))
+
+    def __rtruediv__(self, o):
+        o = o if isinstance(o, _ArbDual) else _ArbDual(o)
+        return o.__truediv__(self)
+
+    def __neg__(self):
+        return _ArbDual(-self.v, -self.d)
+
+    def sqrt(self):
+        s = self.v.sqrt()
+        return _ArbDual(s, self.d / (2 * s))
+
+    def exp(self):
+        e = self.v.exp()
+        return _ArbDual(e, self.d * e)
+
+    def erf(self):
+        e = self.v.erf()
+        de = (2 / arb.pi().sqrt()) * (-self.v * self.v).exp() * self.d
+        return _ArbDual(e, de)
+
+
+def mt_minus_hf1_scaled_dual(
+    rb: arb, alpha_bcc: arb, t0: arb, x0: arb
+) -> _ArbDual | None:
+    """Evaluate F(r_s) = r_s * (e_MT(r_s) - e_HF(r_s, 1)) and F'(r_s) via arb dual balls."""
+    pi = arb.pi()
+    kappa0 = arb("0.5") * (arb(3).sqrt() * pi) ** (arb(1) / 3)
+    r = _ArbDual(rb, 1)
+    R0 = kappa0 * r
+    R2 = R0 * R0
+    R4 = R2 * R2
+    g = arb("0.5") / (r * r.sqrt()) - 1 / R2
+    if not (g.v > 0):
+        return None
+    t = (2 * g).sqrt() * R0
+    ex = (-t * t).exp()
+    I = [None] * 5
+    I[0] = (pi / (8 * g)).sqrt() * t.erf()
+    rpow = R0
+    for k in range(1, 5):
+        I[k] = (arb(2 * k - 1) * I[k - 1] - rpow * ex) / (4 * g)
+        rpow = rpow * R2
+    norm = R4 * I[1] - 2 * R2 * I[2] + I[3]
+    if not (norm.v > 0):
+        return None
+    vbg = (R4 * I[2] - 2 * R2 * I[3] + I[4]) / (2 * r * r * r * norm)
+    c0_d = 1 + g * R2
+    kin = 2 * (c0_d * c0_d * I[2] - 2 * c0_d * g * I[3] + g * g * I[4]) / norm
+    rs_hf1 = t0 * arb(2) ** (arb(2) / 3) / r - x0 * arb(2) ** (arb(1) / 3)
+    return alpha_bcc + r * (kin + vbg) - rs_hf1
+
+
+def _ball_enclosing(lo: arb, hi: arb) -> tuple[arb, arb, arb]:
+    mid = (lo + hi) / 2
+    rb = lo.union(hi)
+    rad = abs(rb - mid).upper()
+    # Rebuild centered ball covering [lo, hi]
+    rb_c = arb(mid, rad)
+    if not (rb_c.lower() <= lo.lower() and rb_c.upper() >= hi.upper()):
+        rb_c = rb
+        rad = max((rb.upper() - mid).upper(), (mid - rb.lower()).upper())
+    return mid, rad, rb_c
+
+
+def certify_mt_tail_bound(alpha_bcc: arb, x0: arb, r_hi: arb) -> tuple[arb, arb, arb]:
+    """Elementary closed-form proof that F(r_s) < 0 for all r_s >= r_hi."""
+    pi = arb.pi()
+    kappa0 = arb("0.5") * (arb(3).sqrt() * pi) ** (arb(1) / 3)
+    t2 = kappa0 * kappa0 * r_hi.sqrt() - 2
+    if not (t2 > 1):
+        raise ValueError(f"r_hi={r_hi} too small for t(r_hi) >= 1")
+    t = t2.sqrt()
+    t4 = t2 * t2
+    t6 = t4 * t2
+    d_lb = 1 - (2 * t / pi.sqrt() + 1) * (-t2).exp() - 3 / t2
+    if not (d_lb > 0):
+        raise ValueError(f"Denominator lower bound not positive at r_hi={r_hi}: {d_lb}")
+    num_ub = 3 + 6 / t2 + arb(105) / (4 * t4) + arb(105) / (4 * t6)
+    rhs = num_ub / (2 * r_hi.sqrt() * d_lb)
+    lhs_ub = alpha_bcc + x0 * arb(2) ** (arb(1) / 3) + rhs
+    if not (lhs_ub < 0):
+        raise ValueError(f"Asymptotic MT < HF1 bound failed at r_hi={r_hi}: ub={lhs_ub}")
+    return t, d_lb, lhs_ub
+
+
+def certify_mt_beats_hf1_all_rs(
+    alpha_bcc: arb, t0: arb, x0: arb, lo_cross: arb, hi_cross: arb
+) -> dict:
+    """Certify F(r_s) = r_s*(e_MT(r_s) - e_HF(r_s, 1)) < 0 for ALL r_s >= hi_cross.
+
+    1. Symbolic verification of the rescaled J_m(t) identity, IBP tail bound,
+       and monotonicity of h(t) = (2t/sqrt(pi) + 1) exp(-t^2) for t >= 1.
+    2. Outward-rounded arb dual certification that F'(r_s) < 0 on [21.8, 22.0]
+       (containing [lo_cross, hi_cross]), proving uniqueness there and F < 0 on [hi_cross, 22].
+    3. Outward-rounded arb mean-value centered-form certification that F(r_s) < 0 on [22, 200].
+    4. Elementary monotonic closed-form upper bound proving F(r_s) < 0 for all r_s >= 200.
+    """
+    t_s, y_s, g_s, R0_s, rs_s, k0_s = sp.symbols("t y g R0 rs k0", positive=True)
+    phi_s = (R0_s**2 - (y_s / sp.sqrt(2 * g_s)) ** 2) * sp.exp(-y_s**2 / 2)
+    dphi_s = sp.diff(phi_s, y_s) * sp.sqrt(2 * g_s)
+    sub = {R0_s: t_s / sp.sqrt(2 * g_s), g_s: t_s**2 / (2 * (t_s**2 + 2) * rs_s ** sp.Rational(3, 2))}
+    norm_s = sp.expand(sp.simplify(y_s**2 * phi_s**2 / R0_s**4).subs(sub) * sp.exp(y_s**2))
+    vbg_s = sp.expand(
+        sp.simplify(y_s**2 * (y_s**2 / (2 * g_s)) * phi_s**2 / (2 * rs_s**3 * R0_s**4)).subs(sub)
+        * 2 * rs_s ** sp.Rational(3, 2) * sp.exp(y_s**2)
+    )
+    kin_s = sp.expand(
+        sp.simplify(sp.Rational(1, 2) * y_s**2 * dphi_s**2 / R0_s**4).subs(sub)
+        * 2 * rs_s ** sp.Rational(3, 2) * sp.exp(y_s**2)
+    )
+    if sp.simplify(norm_s - (y_s**2 - 2 * y_s**4 / t_s**2 + y_s**6 / t_s**4)) != 0:
+        raise ValueError("Rescaled MT norm identity failed")
+    if sp.simplify(vbg_s - (1 + 2 / t_s**2) * (y_s**4 - 2 * y_s**6 / t_s**2 + y_s**8 / t_s**4)) != 0:
+        raise ValueError("Rescaled MT potential identity failed")
+    if sp.simplify(
+        kin_s
+        - (t_s**2 / (t_s**2 + 2))
+        * ((1 + 2 / t_s**2) ** 2 * y_s**4 - 2 * (1 + 2 / t_s**2) * y_s**6 / t_s**2 + y_s**8 / t_s**4)
+    ) != 0:
+        raise ValueError("Rescaled MT kinetic identity failed")
+    J1 = sp.integrate(y_s**2 * sp.exp(-y_s**2), (y_s, 0, sp.oo))
+    for m, expected_ratio in ((1, sp.Integer(1)), (2, sp.Rational(3, 2)), (3, sp.Rational(15, 4)), (4, sp.Rational(105, 8))):
+        Jm = sp.integrate(y_s ** (2 * m) * sp.exp(-y_s**2), (y_s, 0, sp.oo))
+        if sp.simplify(Jm / J1 - expected_ratio) != 0:
+            raise ValueError(f"Gaussian moment ratio J_{m}/J_1 mismatch")
+    ibp_rhs = t_s / 2 * sp.exp(-t_s**2) + sp.sqrt(sp.pi) / 4 * sp.erfc(t_s)
+    if sp.simplify(sp.diff(ibp_rhs, t_s) + t_s**2 * sp.exp(-t_s**2)) != 0:
+        raise ValueError("IBP tail identity failed")
+    h_s = (2 * t_s / sp.sqrt(sp.pi) + 1) * sp.exp(-t_s**2)
+    dh_fac = sp.simplify(sp.diff(h_s, t_s) * sp.exp(t_s**2) * sp.sqrt(sp.pi) / 2)
+    if sp.simplify(dh_fac - (1 - t_s * (2 * t_s + sp.sqrt(sp.pi)))) != 0:
+        raise ValueError("h'(t) monotonicity identity failed")
+
+    # Verify dual-number evaluation matches mt_bcc_upper_arb at r_s = 25
+    r25 = arb(25)
+    ehf1_25 = t0 * arb(2) ** (arb(2) / 3) / (r25 * r25) - x0 * arb(2) ** (arb(1) / 3) / r25
+    f25_ref = r25 * (mt_bcc_upper_arb(r25, alpha_bcc, "shift") - ehf1_25)
+    f25_dual = mt_minus_hf1_scaled_dual(r25, alpha_bcc, t0, x0)
+    if f25_dual is None or not f25_dual.v.overlaps(f25_ref):
+        raise ValueError("Dual-arb F(25) disagrees with mt_bcc_upper_arb")
+
+    # Region 1: F'(r_s) < 0 on [21.8, 22.0], enclosing [lo_cross, hi_cross]
+    r_a, r_mid, r_hi = arb("21.8"), arb("22.0"), arb("200.0")
+    if not (r_a <= lo_cross.lower() and hi_cross.upper() <= r_mid):
+        raise ValueError("Crossing bracket outside [21.8, 22.0]")
+    stk = [(r_a, r_mid, 0)]
+    n_deriv_balls = 0
+    while stk:
+        l, u, d = stk.pop()
+        mid, _, rb = _ball_enclosing(l, u)
+        val = mt_minus_hf1_scaled_dual(rb, alpha_bcc, t0, x0)
+        n_deriv_balls += 1
+        if val is not None and val.d < 0:
+            continue
+        if d >= 16:
+            raise ValueError(f"Failed to certify F'<0 on [{l}, {u}]")
+        stk.append((mid, u, d + 1))
+        stk.append((l, mid, d + 1))
+
+    # Region 2: F(r_s) < 0 on [22.0, 200.0] via outward-rounded MVT centered form
+    stk = [(r_mid, r_hi, 0)]
+    n_mvt_balls = 0
+    while stk:
+        l, u, d = stk.pop()
+        mid, rad, rb = _ball_enclosing(l, u)
+        val = mt_minus_hf1_scaled_dual(rb, alpha_bcc, t0, x0)
+        n_mvt_balls += 1
+        if val is not None:
+            if val.v < 0:
+                continue
+            fm = mt_minus_hf1_scaled_dual(mid, alpha_bcc, t0, x0)
+            if fm is not None and (fm.v + abs(val.d) * rad) < 0:
+                continue
+        if d >= 16:
+            raise ValueError(f"Failed to certify F<0 on [{l}, {u}]")
+        stk.append((mid, u, d + 1))
+        stk.append((l, mid, d + 1))
+
+    # Region 3: closed-form monotonic upper bound for all r_s >= 200
+    t_hi, d_lb_hi, lhs_ub_hi = certify_mt_tail_bound(alpha_bcc, x0, r_hi)
+    return {
+        "n_deriv_balls": n_deriv_balls,
+        "n_mvt_balls": n_mvt_balls,
+        "r_mid": r_mid,
+        "r_hi": r_hi,
+        "t_hi": t_hi,
+        "d_lb_hi": d_lb_hi,
+        "lhs_ub_hi": lhs_ub_hi,
+    }
+
+
 def verify_theorem_1c_hf_mt(alpha_bcc: arb) -> dict:
     # Verify exact 3D Dirac exchange integral & HF kinetic energy symbolically
     x, z = sp.symbols("x z", positive=True)
@@ -742,25 +990,40 @@ def verify_theorem_1c_hf_mt(alpha_bcc: arb) -> dict:
         raise ValueError("MT-HF crossover bracket failed")
     cross_ball = arb((lo + hi) / 2, ((hi - lo) / 2).upper())
 
-    # Check zero-MC bracket against published HM20 BF and AZ22 crystal values
+    # Analytic all-r_s >= hi proof (in particular all r_s >= 21.801250)
+    all_rs_cert = certify_mt_beats_hf1_all_rs(alpha_bcc, t0, x0, lo, hi)
+    if not (hi.upper() < arb("21.801250")):
+        raise ValueError(f"Crossover upper endpoint {hi.upper()} not below 21.801250")
+
+    # Check zero-MC bracket against published HM20 BF, AZ22 crystal, and Pescia et al. (arXiv:2612.26837) values
     for rs_i, d in HM20_BF_MHA.items():
         check_energy_bracket(arb(rs_i), arb(str(d["fu"])) * arb("1e-3"), alpha_bcc, t0, x0)
         check_energy_bracket(arb(rs_i), arb(str(d["fp"])) * arb("1e-3"), alpha_bcc, t0, x0)
     for rs_i, d in AZ22_CRYS_SJ_INF_MHA.items():
         check_energy_bracket(arb(rs_i), arb(str(d["afm"])) * arb("1e-3"), alpha_bcc, t0, x0)
         check_energy_bracket(arb(rs_i), arb(str(d["fm"])) * arb("1e-3"), alpha_bcc, t0, x0)
+    for label, e_uha_str in PESCIA26_RS100_UHA.items():
+        check_energy_bracket(arb(100), arb(e_uha_str) * arb("1e-6"), alpha_bcc, t0, x0)
 
+    ln_100 = arb(-9) / arb(1000)
     mt_100 = mt_bcc_upper_arb(arb(100), alpha_bcc, "shift")
     ein_100 = alpha_bcc / arb(100) + arb(3) / (2 * arb(100) * arb(100).sqrt())
+    mt_100_uha = mt_100 * arb("1e6")
+    ln_100_uha = ln_100 * arb("1e6")
     return {
         "t0": t0,
         "x0": x0,
         "rs_hf_1st": float(sp.N(rs_hf_1st, 20)),
         "rs_bloch": float(sp.N(rs_bloch, 20)),
         "rs_mt_cross": cross_ball,
-        "ln_100": arb(-9) / arb(1000),
+        "all_rs_cert": all_rs_cert,
+        "ln_100": ln_100,
         "hf1_100": ehf1(arb(100)),
         "mt_100": mt_100,
+        "bracket_width_100_uha": mt_100_uha - ln_100_uha,
+        "mt_above_p26_c_uha": mt_100_uha - arb(PESCIA26_RS100_UHA["dmc_crystal"]),
+        "mt_above_p26_f_uha": mt_100_uha - arb(PESCIA26_RS100_UHA["dmc_fluid"]),
+        "mt_above_az22_afm_uha": mt_100_uha - arb(str(AZ22_CRYS_SJ_INF_MHA[100]["afm"])) * arb("1e3"),
         "ein_gap_100_uha": (mt_100 - ein_100) * arb("1e6"),
         "R0_over_rs": arb("0.5") * (arb(3).sqrt() * pi) ** (arb(1) / 3),
     }
@@ -1159,6 +1422,18 @@ def run_tamper_tests(manifest: dict, shards: list[dict], th1b: dict, th1c: dict)
     expect_fails(t12, "T12_privacy_scanner")
     tests_run += 1
 
+    # T13: Ewald cutoff <= covering radius rejected by real certified_madelung_arb
+    def t13() -> None:
+        certified_madelung_arb("bcc", 2.6, 1, 5)
+    expect_fails(t13, "T13_ewald_cutoff_cov")
+    tests_run += 1
+
+    # T14: Too-small asymptotic cutoff R_hi rejected by real certify_mt_tail_bound
+    def t14() -> None:
+        certify_mt_tail_bound(th1b["alpha_bcc"], th1c["x0"], arb(100))
+    expect_fails(t14, "T14_mt_tail_r_hi")
+    tests_run += 1
+
     return tests_run
 
 
@@ -1230,18 +1505,24 @@ def main() -> int:
     print(
         f"theorem1b_madelung_arb: BCC=[{bcc_lo},{bcc_hi}] "
         f"FCC=[{fcc_lo},{fcc_hi}] SC=[{sc_lo},{sc_hi}] "
-        f"order=BCC<FCC<SC"
+        f"order=BCC<FCC<SC tail_method=shell+outer"
     )
     print(
         f"theorem1b_solve_ewald: shard={aud['ewald_check']:.12f} repro_k9={th1b['rep_k9']:.12f} "
         f"k16={th1b['rep_k16']:.12f} kap10_k16={th1b['rep_k10_16']:.12f} "
         f"err={th1b['ewald_err']:+.3e}"
     )
+    ac = th1c["all_rs_cert"]
     print(
         f"theorem1c_hf_and_mt: rs_HF_1st={th1c['rs_hf_1st']:.8f} rs_Bloch={th1c['rs_bloch']:.8f} "
         f"rs_MT_lt_HF1=[{mt_cross_lo},{mt_cross_hi}] "
+        f"all_rs_ge_21.801250=CERTIFIED(d21.8_22:{ac['n_deriv_balls']},mvt22_200:{ac['n_mvt_balls']},tail200_ub:{float(ac['lhs_ub_hi'].upper()):+.4f}) "
         f"rs100_mHa:LN=[{ln100_lo},{ln100_hi}],MT=[{mt100_lo},{mt100_hi}],HF1=[{hf1_100_lo},{hf1_100_hi}] "
-        f"MT_above_Ein_rs100=[{egap_lo},{egap_hi}]uHa"
+        f"width100={float(th1c['bracket_width_100_uha'].mid()):.1f}uHa "
+        f"MT_above_Ein_rs100=[{egap_lo},{egap_hi}]uHa "
+        f"MT_above_P26c={float(th1c['mt_above_p26_c_uha'].mid()):+.1f}uHa "
+        f"MT_above_AZ22afm={float(th1c['mt_above_az22_afm_uha'].mid()):+.1f}uHa "
+        f"P26_rs100_in_bracket=PASS"
     )
     print(
         f"theorem2_bcc_phonons: "
