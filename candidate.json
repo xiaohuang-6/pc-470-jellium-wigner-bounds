@@ -1,0 +1,123 @@
+{
+  "problem_id": "PC-000470",
+  "short_id": "PC-470",
+  "title": "Crystallization density and magnetic phases of dilute three-dimensional jellium",
+  "claim": "partial result",
+  "open_problem_resolved": false,
+  "units": "Hartree atomic units (1 Ha = 2 Ry)",
+  "flint_dps": 80,
+  "theorems": {
+    "theorem_1a_onsager_lieb_narnhofer": {
+      "bound": "e_0(r_s, zeta) >= -9 / (10 * r_s) Ha/e for all r_s > 0, zeta in [0, 1]",
+      "exact_pair_deficit": "(s - 2)^4 * (s^2 + 8*s + 10) / (160 * a * s)",
+      "optimal_smearing_radius": "a = r_s"
+    },
+    "theorem_1b_madelung_arb_18dp": {
+      "BCC": ["-0.895929255681765290", "-0.895929255681765289"],
+      "FCC": ["-0.895873615195108460", "-0.895873615195108459"],
+      "SC": ["-0.880059442111716320", "-0.880059442111716294"],
+      "strict_order": "BCC < FCC < SC",
+      "solve_cpp_ewald_check": -0.895929593468,
+      "solve_cpp_ewald_error_ha_rs": -3.378e-7
+    },
+    "theorem_1c_hf_and_muffin_tin_upper": {
+      "rs_HF_1st_order": 5.45021869,
+      "rs_HF_Bloch_2nd_order": 6.02921359,
+      "rs_MT_beats_HF1_bracket": ["21.801249", "21.801250"],
+      "rs100_bracket_mHa": {
+        "LN_lower": ["-9.000001", "-8.999999"],
+        "MT_upper": ["-7.436265", "-7.436264"],
+        "HF1_upper": ["-5.597122", "-5.597121"],
+        "MT_above_Einstein_uHa": ["23.028", "23.029"]
+      }
+    },
+    "theorem_2_bcc_phonons": {
+      "kohn_sum_rule": "tr D(q) = 3 / r_s^3",
+      "jensen_einstein_bound": "f1_harm <= 3/2",
+      "Nk10_avg_omega_over_wp": 0.511464,
+      "Nk10_f1_harm": 1.328822,
+      "Nk10_max_kohn_err": 8.88e-15,
+      "harmonic_gamma_rs15": 0.3134,
+      "lindemann_ratio": {
+        "rs_86.6": 0.2883,
+        "rs_100": 0.2781,
+        "rs_113": 0.2697
+      },
+      "solve_cpp_gamma_floor_rs15": 0.2475,
+      "az22_sj_gamma_rs15": 0.11
+    },
+    "theorem_3_jastrow": {
+      "cusp_l0": "1/2",
+      "cusp_l1": "1/4",
+      "regularity": "C^2 \\ C^3 at r_c = L/2",
+      "u3_rc": "60*a*exp(-b*r_c)/(b*r_c^3)",
+      "strict_monotonicity_on_0_rc": true,
+      "rpa_tail_coefficient": "sqrt(3)*r_s^(3/2)/3"
+    },
+    "theorem_4_finite_size": {
+      "dT0_rs2_ha": {
+        "fluid_unpol_54": 0.041531,
+        "fluid_unpol_114": -0.017389,
+        "fluid_pol_57": -0.027604,
+        "fluid_pol_81": 0.040746
+      },
+      "chiesa_uHa": {
+        "N54_rs70": ["27.383", "27.384"],
+        "N54_rs100": ["16.037", "16.038"],
+        "N114_rs100": ["7.596", "7.597"]
+      },
+      "crystal_cm_formula": "-3*gamma/(2*N)"
+    }
+  },
+  "bundle_audit": {
+    "solve_cpp_bytes": 48000,
+    "solve_cpp_sha256": "2a2305728f4b9fe9e3cd41098dc83126bbda9f810459a28eccd81b9ea95b90d6",
+    "shards": 8,
+    "rows": 96,
+    "raw_bytes": 85132,
+    "gz_bytes": 24387,
+    "rows_hitting_opt_edge": 80,
+    "FP_ba_min": "24/24",
+    "FU_ba_min": "16/24",
+    "FU_bp_min": "16/24",
+    "AFM_bp_min": "15/24",
+    "AFM_g_min": "23/24",
+    "FM_g_min": "9/24",
+    "FM_ba_min": "2/24",
+    "FU54_rs90_95_rsVMC_jump": 0.0105,
+    "FU114_rs90_95_rsVMC_jump": 0.0134,
+    "FU54_gap_vs_HM20_rs100_SJ_uHa": 55.1,
+    "FU114_gap_vs_HM20_rs100_SJ_uHa": 77.0,
+    "tau1_lt_tau2_rows": "69/96",
+    "abs_z_gt_3_rows": 37,
+    "max_abs_z_tau": 9.0,
+    "AFM_minus_FM_range_uHa": "[-25.10 (N=54, r_s=115, z=-16.63), +2.67 (N=54, r_s=140, z=+2.06)]",
+    "AFM_minus_FM_matched_g2475_count": 9,
+    "AFM_minus_FM_matched_g2475_extreme_uHa": "-23.67 +/- 2.22 (N=128, r_s=90, z=-10.66)",
+    "AFM_minus_FM_N128_rs120_uHa": "-19.43 +/- 1.04 (z = -18.65)",
+    "AFM_minus_FM_N54_rs140_uHa": "+2.67 (z = +2.06)",
+    "max_gaussian_periodization_leakage": 4.5e-9
+  },
+  "verified_sources": [
+    {"id": "ceperley1980", "doi": "10.1103/PhysRevLett.45.566"},
+    {"id": "holzmann2020", "doi": "10.1103/PhysRevLett.124.206404", "arxiv": "1910.06554"},
+    {"id": "azadi2022", "doi": "10.1103/PhysRevB.105.245135", "arxiv": "2201.08743"},
+    {"id": "loos2016", "doi": "10.1002/wcms.1257", "arxiv": "1601.03544"},
+    {"id": "drummond2004", "doi": "10.1103/PhysRevB.69.085116", "arxiv": "0801.0377"},
+    {"id": "candido2004", "doi": "10.1103/PhysRevB.70.094413", "arxiv": "cond-mat/0403443"},
+    {"id": "ortiz1999", "doi": "10.1103/PhysRevLett.82.5317", "arxiv": "cond-mat/9810126"},
+    {"id": "zong2002", "doi": "10.1103/PhysRevE.66.036703"},
+    {"id": "spink2013", "doi": "10.1103/PhysRevB.88.085121", "arxiv": "1307.5794"},
+    {"id": "lieb1975", "doi": "10.1007/BF01012066"},
+    {"id": "lewin2018", "doi": "10.5802/jep.64"},
+    {"id": "fuchs1935", "doi": "10.1098/rspa.1935.0167"},
+    {"id": "coldwell1960", "doi": "10.1063/1.1703670"},
+    {"id": "carr1961", "doi": "10.1103/PhysRev.122.1437"},
+    {"id": "carr1961b", "doi": "10.1103/PhysRev.124.747"},
+    {"id": "kato1957", "doi": "10.1002/cpa.3160100201"},
+    {"id": "chiesa2006", "doi": "10.1103/PhysRevLett.97.076404"},
+    {"id": "drummond2008", "doi": "10.1103/PhysRevB.78.125106"},
+    {"id": "umrigar1993", "doi": "10.1063/1.465195"},
+    {"id": "flyvbjerg1989", "doi": "10.1063/1.457480"}
+  ]
+}
